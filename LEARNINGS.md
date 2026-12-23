@@ -67,13 +67,22 @@ see the PR history for that.
   `_do_safe_shutdown` marks this printer inactive and publishes the "going
   down" trigger *before* actually running the shutdown command (see above -
   the trigger has to leave the host while it's still up). If `Popen` itself
-  raises (bad command, missing binary, no sudo), the host never actually
+  raises (missing binary) or the command exits non-zero (`sudo` without
+  passwordless rights starts fine and then fails, so catching exceptions
+  alone misses it), the host never actually
   shuts down, so leaving `_this_printer_active` false and the trigger topic
   "on" is actively dangerous: an automation watching that topic would cut
   mains power to a printer that's still running. Revert both on failure.
+  The later "off" does not stop an automation that already started its delay,
+  so that automation must also check that the host is offline before cutting
+  power.
 
 ## OctoPrint plugin mechanics
 
+- **A `SimpleApiPlugin` is open to anonymous visitors by default.** Declare
+  `is_api_protected()` and check a permission per command in
+  `on_api_command`: OctoPrint before 1.11.2 ignores the former, and a login
+  alone also lets read-only users through.
 - **jQuery treats any non-2xx HTTP response as a failure**, routing it to
   `.fail()` instead of `.done()` - even if the response body is a
   well-formed `{"success": false, "message": "..."}`. If you want the

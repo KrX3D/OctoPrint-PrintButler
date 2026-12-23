@@ -36,7 +36,7 @@ jobs:
           done < <(find octoprint_printbutler/translations -type f -name "*.po" -print0)
 
       - name: Commit compiled catalogs
-        uses: stefanzweifel/git-auto-commit-action@v5
+        uses: stefanzweifel/git-auto-commit-action@b863ae1933cb653a53c021fe36dbb774e1fb9403 # v5.2.0
         with:
           commit_message: "chore(i18n): compile gettext catalogs (.mo)"
           file_pattern: "octoprint_printbutler/translations/**/*.mo"

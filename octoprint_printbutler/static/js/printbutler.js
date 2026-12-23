@@ -20,6 +20,7 @@ $(function () {
 
         self.settingsViewModel   = parameters[0];
         self.loginStateViewModel = parameters[1];
+        self.accessViewModel     = parameters[2];
 
         self.pluginVersion   = ko.observable("?");
         self.mqttHelperPresent = ko.observable(null);
@@ -120,6 +121,11 @@ $(function () {
                 : tr("PrintButler: auto-shutdown-when-cool is DISARMED (click to arm)");
         });
 
+        // The server rejects both sidebar toggles without this permission.
+        self.canControl = ko.pureComputed(function () {
+            return self.loginStateViewModel.hasPermission(self.accessViewModel.permissions.CONTROL);
+        });
+
         // Applies applyFn() only if incomingVersion is as new or newer than
         // what's already been applied for versionKey (e.g. "_armedVersion"),
         // updating that tracked version first. Used everywhere armed/
@@ -151,6 +157,10 @@ $(function () {
         };
 
         self.onSettingsShown = function () {
+            self.refreshStatus();
+        };
+
+        self.onUserLoggedIn = function () {
             self.refreshStatus();
         };
 
@@ -191,6 +201,8 @@ $(function () {
         // -- API -------------------------------------------------------
 
         self.refreshStatus = function () {
+            // The API needs a login, polling without one only produces 403s.
+            if (!self.loginStateViewModel.loggedIn()) { return; }
             OctoPrint.get("api/plugin/printbutler")
                 .done(function (data) {
                     self.pluginVersion(data.plugin_version || "?");
@@ -370,7 +382,7 @@ $(function () {
 
     OCTOPRINT_VIEWMODELS.push({
         construct:    PrintButlerViewModel,
-        dependencies: ["settingsViewModel", "loginStateViewModel"],
+        dependencies: ["settingsViewModel", "loginStateViewModel", "accessViewModel"],
         elements:     ["#settings_plugin_printbutler", "#sidebar_plugin_printbutler"]
     });
 });
