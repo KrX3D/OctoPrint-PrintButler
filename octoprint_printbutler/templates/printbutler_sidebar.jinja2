@@ -4,7 +4,7 @@
 <div class="control-group" style="margin-bottom:6px;">
     <label class="checkbox" style="margin:0; cursor:pointer;">
         <input type="checkbox"
-               data-bind="checked: armed, enable: !armedBusy()">
+               data-bind="checked: armed, enable: canControl() && !armedBusy()">
         {{ _("Auto-shutdown when cool") }}
     </label>
 </div>
@@ -24,7 +24,7 @@
 <div class="control-group" style="margin-bottom:0;">
     <label class="checkbox" style="margin:0; cursor:pointer;">
         <input type="checkbox"
-               data-bind="checked: deleteFinishedFileEnabled, enable: !deleteFinishedFileBusy()">
+               data-bind="checked: deleteFinishedFileEnabled, enable: canControl() && !deleteFinishedFileBusy()">
         {{ _("Delete file after successful print") }}
     </label>
 </div>

@@ -16,10 +16,13 @@ from collections import deque
 
 import flask
 import octoprint.plugin
+from octoprint.access.permissions import Permissions
 from octoprint.events import Events
 from octoprint.filemanager.destinations import FileDestinations
 
 MAX_LOG_ENTRIES = 400
+DEFAULT_SHUTDOWN_COMMAND = "sudo -n shutdown -h now"
+SHUTDOWN_COMMAND_TIMEOUT = 10
 
 
 class PrintButlerPlugin(
@@ -134,7 +137,7 @@ class PrintButlerPlugin(
             # is responsible for actually switching the plug off once it has
             # confirmed the host is down.
             shutdown_enabled=False,
-            shutdown_command="sudo shutdown -h now",
+            shutdown_command=DEFAULT_SHUTDOWN_COMMAND,
             shutdown_trigger_topic="",
             shutdown_trigger_payload_on="ON",
             shutdown_trigger_payload_off="OFF",
@@ -161,6 +164,9 @@ class PrintButlerPlugin(
             # alone.
             delete_finished_file_enabled=False,
         )
+
+    def get_settings_restricted_paths(self):
+        return dict(admin=[["shutdown_command"], ["shutdown_trigger_topic"]])
 
     def on_settings_save(self, data):
         octoprint.plugin.SettingsPlugin.on_settings_save(self, data)
@@ -636,10 +642,10 @@ class PrintButlerPlugin(
                     "WARNING",
                 )
 
-            cmd = self._settings.get(["shutdown_command"]) or "sudo shutdown -h now"
+            cmd = self._settings.get(["shutdown_command"]) or DEFAULT_SHUTDOWN_COMMAND
             self._log("Running shutdown command: {}".format(cmd))
             try:
-                subprocess.Popen(shlex.split(cmd))
+                self._run_shutdown_command(cmd)
             except Exception as exc:
                 self._log("Shutdown command failed: {}".format(exc), "ERROR")
                 self._log(traceback.format_exc(), "DEBUG")
@@ -663,6 +669,21 @@ class PrintButlerPlugin(
         finally:
             self._shutdown_running = False
             self._shutdown_lock.release()
+
+    @staticmethod
+    def _run_shutdown_command(cmd):
+        """
+        Raises if the command can't be started or exits with an error (e.g.
+        sudo asking for a password). Still running after the timeout, or killed
+        by a signal (negative code), both mean the host is already going down.
+        """
+        proc = subprocess.Popen(shlex.split(cmd), stdin=subprocess.DEVNULL)
+        try:
+            code = proc.wait(timeout=SHUTDOWN_COMMAND_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return
+        if code > 0:
+            raise RuntimeError("command exited with code {}".format(code))
 
     def _set_shutdown_trigger(self, on, overrides=None):
         """
@@ -724,7 +745,11 @@ class PrintButlerPlugin(
                 break
 
             try:
-                active = self._get_bool("shutdown_enabled") and self._auto_shutdown_armed
+                active = (
+                    self._get_bool("enabled")
+                    and self._get_bool("shutdown_enabled")
+                    and self._auto_shutdown_armed
+                )
                 if active != was_active:
                     self._log("Cooldown watch {}.".format("active" if active else "inactive"))
                     was_active = active
@@ -799,7 +824,19 @@ class PrintButlerPlugin(
             test_shutdown_trigger=[],
         )
 
+    def is_api_protected(self):
+        return True
+
     def on_api_command(self, command, data):
+        # Checked here too, not just via is_api_protected(): OctoPrint before
+        # 1.11.2 ignores that, and being logged in alone is not enough.
+        if command in ("set_armed", "set_delete_finished_file_enabled"):
+            allowed = Permissions.CONTROL.can()
+        else:
+            allowed = Permissions.SETTINGS.can()
+        if not allowed:
+            return flask.abort(403)
+
         self._plugin_log("API command received: {}".format(command))
 
         if command == "clear_logs":
@@ -921,13 +958,12 @@ class PrintButlerPlugin(
             cooldown_seconds_remaining = max(
                 0, int(confirm_secs - (time.time() - self._cooldown_since))
             )
-        return flask.jsonify(dict(
+        status = dict(
             plugin_version=self._plugin_version,
             mqtt_helper_present=mqtt_helper_present,
             mqtt_connected=self._check_mqtt_connected() if mqtt_helper_present else False,
             this_printer_active=self._this_printer_active,
             shared_light_desired=self._shared_light_desired,
-            peer_states=self._peer_states,
             quiet_hours_active=self._in_quiet_hours(),
             shutdown_running=self._shutdown_running,
             auto_shutdown_armed=self._auto_shutdown_armed,
@@ -936,8 +972,11 @@ class PrintButlerPlugin(
             cooldown_seconds_remaining=cooldown_seconds_remaining,
             delete_finished_file_enabled=self._get_bool("delete_finished_file_enabled"),
             delete_finished_file_version=self._delete_finished_file_version,
-            logs=list(self._log_entries),
-        ))
+        )
+        if Permissions.SETTINGS.can():
+            # These contain topics and payloads.
+            status.update(peer_states=self._peer_states, logs=list(self._log_entries))
+        return flask.jsonify(status)
 
     # -- Quiet hours -------------------------------------------------------
 
@@ -1006,7 +1045,7 @@ class PrintButlerPlugin(
 __plugin_name__         = "PrintButler"
 __plugin_identifier__   = "printbutler"
 __plugin_pythoncompat__ = ">=3.7,<4"
-__plugin_version__      = "0.5.8"
+__plugin_version__      = "0.5.9"
 __plugin_description__  = (
     "Print-finished notifications, light/plug automation, and safe shutdown - "
     "all driven from OctoPrint's own state over MQTT, configurable from the "

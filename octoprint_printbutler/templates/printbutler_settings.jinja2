@@ -367,7 +367,7 @@
                 <div class="controls">
                     <input type="text" class="input-block-level"
                            data-bind="value: settings.shutdown_command, enable: settings.shutdown_enabled"
-                           placeholder="sudo shutdown -h now">
+                           placeholder="sudo -n shutdown -h now">
                     <span class="help-inline muted">{{ _("Runs on the OctoPrint host. Needs passwordless sudo for shutdown if using \"sudo\".") }}</span>
                 </div>
             </div>
