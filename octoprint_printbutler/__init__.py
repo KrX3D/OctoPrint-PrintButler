@@ -181,6 +181,9 @@ class PrintButlerPlugin(
 
     # -- TemplatePlugin ------------------------------------------------------
 
+    def is_template_autoescaped(self):
+        return True
+
     def get_template_configs(self):
         return [
             dict(
@@ -1045,7 +1048,7 @@ class PrintButlerPlugin(
 __plugin_name__         = "PrintButler"
 __plugin_identifier__   = "printbutler"
 __plugin_pythoncompat__ = ">=3.7,<4"
-__plugin_version__      = "0.5.9"
+__plugin_version__      = "0.5.10"
 __plugin_description__  = (
     "Print-finished notifications, light/plug automation, and safe shutdown - "
     "all driven from OctoPrint's own state over MQTT, configurable from the "
