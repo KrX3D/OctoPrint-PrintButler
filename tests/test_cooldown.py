@@ -167,3 +167,28 @@ def test_disarming_and_arming_between_two_polls_starts_over(watch, allow):
     watch.plugin.on_api_command("set_armed", {"armed": True})
     watch.run(600, COLD)
     assert watch.shutdowns == 0
+
+
+@pytest.mark.parametrize("zero", [0, "0"])
+def test_confirm_time_of_zero_fires_on_the_first_cool_check(watch, zero):
+    watch.plugin._settings.values["auto_shutdown_confirm_seconds"] = zero
+    watch.run(POLL, HOT)
+    assert watch.shutdowns == 0
+    watch.run(POLL, COLD)
+    assert watch.shutdowns == 1
+
+
+def test_confirm_time_of_zero_still_needs_to_have_been_hot(watch):
+    watch.plugin._settings.values["auto_shutdown_confirm_seconds"] = 0
+    watch.run(3600, COLD)
+    assert watch.shutdowns == 0
+
+
+@pytest.mark.parametrize("empty", [None, ""])
+def test_empty_confirm_time_means_sixty_seconds(watch, empty):
+    watch.plugin._settings.values["auto_shutdown_confirm_seconds"] = empty
+    watch.run(POLL, HOT)
+    watch.run(60, COLD)
+    assert watch.shutdowns == 0
+    watch.run(POLL, COLD)
+    assert watch.shutdowns == 1
