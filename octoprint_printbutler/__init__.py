@@ -769,7 +769,7 @@ class PrintButlerPlugin(
 
                 bed_thresh = float(self._settings.get(["auto_shutdown_bed_threshold"]) or 40)
                 tool_thresh = float(self._settings.get(["auto_shutdown_tool_threshold"]) or 40)
-                confirm_secs = int(self._settings.get(["auto_shutdown_confirm_seconds"]) or 60)
+                confirm_secs = self._get_confirm_seconds()
 
                 temps = self._printer.get_current_temperatures() or {}
                 bed = (temps.get("bed") or {}).get("actual")
@@ -792,7 +792,7 @@ class PrintButlerPlugin(
                             "Bed/nozzle below threshold (bed={} tool={}), confirming "
                             "for {}s...".format(bed, tool0, confirm_secs)
                         )
-                    elif now - self._cooldown_since >= confirm_secs:
+                    if now - self._cooldown_since >= confirm_secs:
                         self._log("Cooldown confirmed - triggering safe shutdown, disarming.")
                         self._cooldown_since = None
                         self._cooldown_seen_hot = False
@@ -847,7 +847,7 @@ class PrintButlerPlugin(
             return flask.jsonify({"success": True})
 
         elif command == "set_armed":
-            self._auto_shutdown_armed = bool(data.get("armed"))
+            self._auto_shutdown_armed = self._to_bool(data.get("armed"))
             self._armed_version += 1
             self._log(
                 "Auto-shutdown-when-cool {}.".format(
@@ -880,7 +880,7 @@ class PrintButlerPlugin(
             # default) stored normally. force=True stores the explicit
             # value unconditionally either way. armed never needed this -
             # it's a plain instance attribute, not a persisted setting.
-            enabled = bool(data.get("enabled"))
+            enabled = self._to_bool(data.get("enabled"))
             self._settings.set_boolean(["delete_finished_file_enabled"], enabled, force=True)
             self._settings.save()
             self._delete_finished_file_version += 1
@@ -957,7 +957,7 @@ class PrintButlerPlugin(
         )
         cooldown_seconds_remaining = None
         if self._cooldown_since is not None:
-            confirm_secs = int(self._settings.get(["auto_shutdown_confirm_seconds"]) or 60)
+            confirm_secs = self._get_confirm_seconds()
             cooldown_seconds_remaining = max(
                 0, int(confirm_secs - (time.time() - self._cooldown_since))
             )
@@ -1010,7 +1010,16 @@ class PrintButlerPlugin(
         Safe boolean getter that handles both Python bool and string "true"/"false"
         (KO checkboxes normally send real booleans, but be defensive).
         """
-        val = self._settings.get([key])
+        return self._to_bool(self._settings.get([key]))
+
+    def _get_confirm_seconds(self):
+        """Cooldown confirm time. 0 is valid (no wait); only an empty field means 60."""
+        val = self._settings.get(["auto_shutdown_confirm_seconds"])
+        return 60 if val is None or val == "" else int(val)
+
+    @staticmethod
+    def _to_bool(val):
+        """Text counts as true only for "true"/"1"/"yes", so "false" is false."""
         if isinstance(val, bool):
             return val
         if isinstance(val, str):
@@ -1048,7 +1057,7 @@ class PrintButlerPlugin(
 __plugin_name__         = "PrintButler"
 __plugin_identifier__   = "printbutler"
 __plugin_pythoncompat__ = ">=3.7,<4"
-__plugin_version__      = "0.5.10"
+__plugin_version__      = "0.5.11"
 __plugin_description__  = (
     "Print-finished notifications, light/plug automation, and safe shutdown - "
     "all driven from OctoPrint's own state over MQTT, configurable from the "

@@ -75,3 +75,27 @@ def test_shutdown_settings_are_admin_only(plugin):
     for key in ("shutdown_command", "shutdown_trigger_topic"):
         assert [key] in restricted
         assert key in plugin.get_settings_defaults()
+
+
+SWITCH_VALUES = [
+    (True, True), ("true", True), ("True", True), ("1", True), (1, True),
+    (False, False), ("false", False), ("False", False), ("0", False), (0, False),
+    ("off", False), ("", False), (None, False),
+]
+
+
+@pytest.mark.parametrize("sent, expected", SWITCH_VALUES)
+def test_set_armed_understands_text(plugin, allow, sent, expected):
+    allow("CONTROL")
+    plugin._auto_shutdown_armed = not expected
+    response = plugin.on_api_command("set_armed", {"armed": sent})
+    assert plugin._auto_shutdown_armed is expected
+    assert response["armed"] is expected
+
+
+@pytest.mark.parametrize("sent, expected", SWITCH_VALUES)
+def test_set_delete_finished_file_understands_text(plugin, allow, sent, expected):
+    allow("CONTROL")
+    response = plugin.on_api_command("set_delete_finished_file_enabled", {"enabled": sent})
+    assert response["delete_finished_file_enabled"] is expected
+    assert plugin._get_bool("delete_finished_file_enabled") is expected
