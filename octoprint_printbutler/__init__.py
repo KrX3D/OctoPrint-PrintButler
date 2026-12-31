@@ -778,6 +778,12 @@ class PrintButlerPlugin(
                     bed is not None and bed <= bed_thresh
                     and tool0 is not None and tool0 <= tool_thresh
                 )
+                # Not simply "not is_cool": without a printer connected there
+                # are no readings at all, which is neither cool nor hot.
+                is_hot = (
+                    (bed is not None and bed > bed_thresh)
+                    or (tool0 is not None and tool0 > tool_thresh)
+                )
 
                 now = time.time()
                 if is_cool:
@@ -807,9 +813,14 @@ class PrintButlerPlugin(
                             daemon=True,
                         ).start()
                 else:
-                    self._cooldown_seen_hot = True
+                    if is_hot:
+                        self._cooldown_seen_hot = True
                     if self._cooldown_since is not None:
-                        self._log("Temperature rose again, resetting cooldown timer.")
+                        self._log(
+                            "Temperature {}, resetting cooldown timer.".format(
+                                "rose again" if is_hot else "reading missing"
+                            )
+                        )
                     self._cooldown_since = None
             except Exception:
                 self._logger.exception("Cooldown watch loop error")
@@ -1057,7 +1068,7 @@ class PrintButlerPlugin(
 __plugin_name__         = "PrintButler"
 __plugin_identifier__   = "printbutler"
 __plugin_pythoncompat__ = ">=3.7,<4"
-__plugin_version__      = "0.5.11"
+__plugin_version__      = "0.5.12"
 __plugin_description__  = (
     "Print-finished notifications, light/plug automation, and safe shutdown - "
     "all driven from OctoPrint's own state over MQTT, configurable from the "

@@ -126,6 +126,30 @@ def test_missing_temperatures_are_not_cool(watch):
     assert watch.shutdowns == 0
 
 
+@pytest.mark.parametrize("missing", [
+    {},
+    None,
+    {"bed": {"actual": None}, "tool0": {"actual": None}},
+    {"bed": {"actual": COLD}},
+    {"tool0": {"actual": COLD}},
+])
+def test_no_readings_then_cold_never_shuts_down(watch, monkeypatch, missing):
+    """Connecting a cold printer after a start without one is not a cooldown."""
+    with monkeypatch.context() as disconnected:
+        disconnected.setattr(watch.plugin._printer, "get_current_temperatures", lambda: missing)
+        watch.run(600)
+    watch.run(3600, COLD)
+    assert watch.shutdowns == 0
+    assert watch.plugin._cooldown_since is None
+
+
+@pytest.mark.parametrize("bed, tool", [(COLD, HOT), (HOT, COLD), (None, HOT), (HOT, None)])
+def test_one_hot_reading_is_enough_to_count_as_hot(watch, bed, tool):
+    watch.run(POLL, bed=bed, tool=tool)
+    watch.run(70, COLD)
+    assert watch.shutdowns == 1
+
+
 @pytest.mark.parametrize("key", ["enabled", "shutdown_enabled"])
 @pytest.mark.parametrize("value", [False, "false"])
 def test_switched_off_never_shuts_down(watch, key, value):

@@ -62,7 +62,10 @@ see the PR history for that.
   where the printer happens to already be idle and cold (e.g. a reboot for a
   plugin update, no print involved) - not just after a real print. Require
   having observed a hot reading since the watch last armed before a cool
-  reading is allowed to start any countdown.
+  reading is allowed to start any countdown. Hot means a real reading above
+  the threshold, not merely "not cool": a disconnected printer has no
+  readings at all, and counting that as hot shut the host down about a
+  minute after a cold printer was connected.
 - **A failed shutdown command must roll back the state it already changed.**
   `_do_safe_shutdown` marks this printer inactive and publishes the "going
   down" trigger *before* actually running the shutdown command (see above -
